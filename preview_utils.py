@@ -144,6 +144,54 @@ def extract_okng(json_results: Any) -> Optional[str]:
     return None
 
 
+def _normalize_reason_items(value: Any) -> List[str]:
+    """将字符串或字符串序列规范化为非空文本列表。"""
+    if value is None:
+        return []
+    if isinstance(value, (list, tuple)):
+        items = value
+    else:
+        items = [value]
+    result: List[str] = []
+    for item in items:
+        text = str(item).strip()
+        if text and text not in result:
+            result.append(text)
+    return result
+
+
+def _collect_reasons(data: Any, out: List[str]) -> None:
+    if isinstance(data, dict):
+        for text in _normalize_reason_items(data.get("reason")):
+            if text not in out:
+                out.append(text)
+        for key, value in data.items():
+            if key != "reason":
+                _collect_reasons(value, out)
+    elif isinstance(data, list):
+        for item in data:
+            _collect_reasons(item, out)
+
+
+def extract_reason(json_results: Any) -> str:
+    """提取流程判定原因（优先读取 last.by_image[].reason）。"""
+    if json_results is None:
+        return ""
+    reasons: List[str] = []
+    if isinstance(json_results, dict):
+        last = json_results.get("last")
+        if isinstance(last, dict) and isinstance(last.get("by_image"), list):
+            for img_item in last["by_image"]:
+                if isinstance(img_item, dict):
+                    for text in _normalize_reason_items(img_item.get("reason")):
+                        if text not in reasons:
+                            reasons.append(text)
+            if reasons:
+                return "；".join(reasons)
+    _collect_reasons(json_results, reasons)
+    return "；".join(reasons)
+
+
 def _draw_text_bg(
     painter: QPainter, x: int, y: int, text: str, color: QColor
 ) -> None:

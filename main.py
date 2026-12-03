@@ -30,7 +30,7 @@ import requests
 from websockets.legacy.client import connect
 
 from gvcp_discovery import DiscoveryDevice, GvcpDiscoveryClient
-from preview_utils import format_frame_time, draw_boxes, extract_boxes, extract_okng, extract_summary
+from preview_utils import format_frame_time, draw_boxes, extract_boxes, extract_okng, extract_reason, extract_summary
 
 from qtpy.QtCore import Qt, QSettings, QThread, QTimer, Signal
 from qtpy.QtGui import QFontMetrics, QImage, QPainter, QPixmap
@@ -628,6 +628,7 @@ class MainWindow(QMainWindow):
 
     def _on_result(self, frame_tag: int, okng: str, json_results: Any, timestamp_ns: Optional[int] = None) -> None:
         summary = extract_summary(json_results)
+        reason = extract_reason(json_results)
         self._result_map[frame_tag] = (okng, json_results, summary, timestamp_ns)
         self._latest_result_tag = frame_tag
 
@@ -636,8 +637,9 @@ class MainWindow(QMainWindow):
             del self._result_map[oldest]
 
         boxes = extract_boxes(json_results)
+        reason_part = f", 原因: {reason}" if reason else ""
         self._log(
-            f"[结果] tag={frame_tag}, okng={okng}, 目标数={len(boxes)}, "
+            f"[结果] tag={frame_tag}, okng={okng}{reason_part}, 目标数={len(boxes)}, "
             f"摘要: {summary.replace(chr(10), ' | ')}"
         )
 
@@ -703,6 +705,13 @@ class MainWindow(QMainWindow):
 
         detail_lines: List[str] = []
         detail_lines.append(f"整体判定: {self._current_okng}")
+        reason = (
+            extract_reason(self._current_results)
+            if self._current_results is not None
+            else ""
+        )
+        if reason:
+            detail_lines.append(f"判定原因: {reason}")
         detail_lines.append("")
 
         summary = (

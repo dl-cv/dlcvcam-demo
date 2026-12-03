@@ -160,13 +160,23 @@ def _parse_detected_objects(items: List[Dict[str, Any]]) -> List[DetectedObject]
     ]
 
 
+def _normalize_reason(raw_reason: Any) -> Optional[str]:
+    if raw_reason is None:
+        return None
+    if isinstance(raw_reason, (list, tuple)):
+        parts = [str(item).strip() for item in raw_reason if str(item).strip()]
+        return "；".join(parts) if parts else None
+    text = str(raw_reason).strip()
+    return text or None
+
+
 def _parse_result_by_image(raw: Dict[str, Any]) -> ResultByImage:
     return ResultByImage(
         origin_index=int(raw.get("origin_index", 0)),
         original_size=tuple(int(x) for x in raw.get("original_size", [0, 0])),
         results=_parse_detected_objects(raw.get("results") or []),
         ok=bool(raw.get("ok", False)),
-        reason=raw.get("reason"),
+        reason=_normalize_reason(raw.get("reason")),
         result_summary=raw.get("result_summary"),
     )
 

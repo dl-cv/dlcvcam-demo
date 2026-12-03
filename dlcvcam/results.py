@@ -73,6 +73,48 @@ def extract_summary(result: Any) -> str:
     return "\n".join(lines)
 
 
+def _normalize_reason_value(value: Any) -> List[str]:
+    if value is None:
+        return []
+    items = value if isinstance(value, (list, tuple)) else [value]
+    return [str(x).strip() for x in items if str(x).strip()]
+
+
+def extract_reason(result: Any) -> str:
+    """从推理结果对象或原始字典中提取判定原因。"""
+    if result is None:
+        return ""
+    if isinstance(result, (CaptureResult, FlowUpdate)):
+        result = result.json_results
+    if isinstance(result, InferenceResult):
+        result = result.last
+
+    reasons: List[str] = []
+    if hasattr(result, "by_image") and result.by_image:
+        for img in result.by_image:
+            for text in _normalize_reason_value(getattr(img, "reason", None)):
+                if text not in reasons:
+                    reasons.append(text)
+    elif hasattr(result, "reason"):
+        for text in _normalize_reason_value(getattr(result, "reason", None)):
+            if text not in reasons:
+                reasons.append(text)
+    elif isinstance(result, dict):
+        node = result.get("last") if isinstance(result.get("last"), dict) else result
+        by_image = node.get("by_image") if isinstance(node, dict) else None
+        if isinstance(by_image, list):
+            for img in by_image:
+                if isinstance(img, dict):
+                    for text in _normalize_reason_value(img.get("reason")):
+                        if text not in reasons:
+                            reasons.append(text)
+        if not reasons:
+            for text in _normalize_reason_value(result.get("reason")):
+                if text not in reasons:
+                    reasons.append(text)
+    return "；".join(reasons)
+
+
 def count_results(result: Any) -> int:
     """统计检测目标总数。"""
     return len(extract_boxes(result))

@@ -39,11 +39,28 @@ from qtpy.QtWidgets import (
     QWidget,
 )
 
-from preview_utils import draw_overlay, extract_boxes, extract_summary, extract_okng
+from preview_utils import draw_overlay, extract_boxes, extract_summary, extract_okng, extract_reason
 from main import MjpegThread
 
 DEFAULT_USERNAME = "admin"
 DEFAULT_PASSWORD = "dlcv2026"
+
+
+def _build_cli_summary(fr: Dict[str, Any], json_results: Any) -> str:
+    """组合流程判定原因与检测摘要文本。"""
+    reason = extract_reason(json_results)
+    if not reason and fr.get("reason"):
+        raw = fr.get("reason")
+        if isinstance(raw, (list, tuple)):
+            reason = "；".join(str(x).strip() for x in raw if str(x).strip())
+        else:
+            reason = str(raw).strip()
+    base_summary = extract_summary(json_results)
+    if reason and base_summary:
+        return f"判定原因：{reason}\n{base_summary}"
+    if reason:
+        return f"判定原因：{reason}"
+    return base_summary
 
 
 def http_url_from_ws(ws_url: str) -> str:
@@ -124,7 +141,7 @@ class WsWorker(QThread):
                         tag = int(fr.get("frame_tag") or fr.get("frame_seq") or -1)
                         okng = fr.get("okng") or extract_okng(fr.get("json_results")) or "-"
                         json_results = fr.get("json_results")
-                        summary = extract_summary(json_results) or fr.get("reason") or ""
+                        summary = _build_cli_summary(fr, json_results)
                         self.result.emit(tag, okng, json_results, summary)
                         result_count += 1
                         if self.max_results is not None and result_count >= self.max_results:
@@ -206,7 +223,7 @@ async def _headless_loop(
                 tag = int(fr.get("frame_tag") or fr.get("frame_seq") or -1)
                 okng = fr.get("okng") or extract_okng(fr.get("json_results")) or "-"
                 json_results = fr.get("json_results")
-                summary = extract_summary(json_results) or fr.get("reason") or ""
+                summary = _build_cli_summary(fr, json_results)
                 on_result(tag, okng, json_results, summary)
                 result_count += 1
                 if max_results is not None and result_count >= max_results:
